@@ -65,6 +65,9 @@ result_1 = basic_agent.invoke(
         ]
     }
 )
+# %%
+# print(result_1)
+print(result_1["messages"][-1].content)
 
 # %%
 result_1 = basic_agent.invoke(
