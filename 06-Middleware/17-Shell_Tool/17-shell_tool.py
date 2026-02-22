@@ -1,4 +1,4 @@
-""" 
+"""
 Title: Mastering ShellToolMiddleware - 3 Essential Configurations for Host Access, Security, and Custom Maintenance
 Description: This tutorial demonstrates how to use ShellToolMiddleware in LangChain to enable agents to execute
 shell commands on the host system. We cover 3 key configurations:
@@ -49,7 +49,9 @@ basic_agent = create_agent(
             # workspace_root: Directory where the shell session starts
             workspace_root="./",
             # execution_policy: Controls HOW commands are run (Host vs Docker)
-            execution_policy=HostExecutionPolicy(),
+            execution_policy=HostExecutionPolicy(
+                command_timeout=120, startup_timeout=30
+            ),
         ),
     ],
 )
@@ -74,7 +76,7 @@ result_1 = basic_agent.invoke(
     {
         "messages": [
             HumanMessage(
-                "Write an A* Search implementation in Python and save it to a file named 'astar.py'. Then, list the contents of the current directory to confirm the file was created."
+                "Write an A* Search implementation in Python and save it to a file named 'astar.py'."
             )
         ]
     }
