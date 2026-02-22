@@ -1,9 +1,15 @@
 """ 
+Title: Mastering ShellToolMiddleware - 3 Essential Configurations for Host Access, Security, and Custom Maintenance
+Description: This tutorial demonstrates how to use ShellToolMiddleware in LangChain to enable agents to execute
+shell commands on the host system. We cover 3 key configurations:
+1. Basic Host Access: Allowing the agent to run commands on the host.
+2. Secure/Restricted Environment: Setting environment variables, running startup commands, and redacting sensitive information.
+3. Custom Maintenance Shell: Using a specific shell (like zsh) and defining shutdown commands for cleanup.
 """
 # %%
-# ----------------- MASTERING SHELL TOOL MIDDLEWARE - TUTORIAL CODE -----------------
+# ----------------- MASTERING SHELL TOOL MIDDLEWARE - TUTORIAL CODE -----------
 # This script demonstrates 3 key configurations for ShellToolMiddleware:
-# 1.7 Basic Host Access
+# 1. Basic Host Access
 # 2. Secure/Restricted Environment (Redaction & Env Vars)
 # 3. Custom Maintenance Shell (Zsh & Cleanup)
 
@@ -31,7 +37,7 @@ llm = ChatOllama(
 
 # %%
 # ---------------- EXAMPLE 1: BASIC HOST SHELL AGENT -----------------
-# The simplest configuration. Grants the agent access to the host system to run commands.
+# Simplest configuration. Grants the agent access to the host system to run commands.
 
 print("--- 1. Running Basic Host Agent ---")
 
@@ -59,8 +65,8 @@ result_1 = basic_agent.invoke(
         ]
     }
 )
-
-print(result_1)
+# %%
+# print(result_1)
 print(result_1["messages"][-1].content)
 
 
@@ -99,10 +105,13 @@ secure_agent = create_agent(
 )
 
 # %%
+# The agent will check the environment variable and list files, but the API_KEY value will be redacted in the output.
 result_2 = secure_agent.invoke(
     {"messages": [HumanMessage("Check the API_KEY env var and list files.")]}
 )
-print(result_2)
+
+# %%
+# print(result_2)
 print(result_2["messages"][-1].content)
 
 
@@ -134,10 +143,13 @@ maintenance_agent = create_agent(
     ],
 )
 # %%
+# The agent will check the shell version and disk usage, then when the session ends it will clean up temp logs.
 result_3 = maintenance_agent.invoke(
     {"messages": [HumanMessage("Check shell version and disk usage.")]}
 )
+
+# %%
 print(result_3)
-print(result_3["messages"][-1].content)
+# print(result_3["messages"][-1].content)
 
 # %%
