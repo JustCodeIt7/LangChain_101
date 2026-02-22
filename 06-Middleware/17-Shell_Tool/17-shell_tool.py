@@ -68,7 +68,7 @@ result_1 = basic_agent.invoke(
     }
 )
 # %%
-# print(result_1)
+print(result_1)
 print(result_1["messages"][-1].content)
 
 # %%
@@ -113,7 +113,9 @@ secure_agent = create_agent(
             startup_commands=["echo 'Secure Session Started'", "touch session.lock"],
             # redaction_rules: Regex patterns to hide sensitive output
             redaction_rules=[
-                RedactionRule(pii_type="custom_api_key", detector=r"API_KEY=[\w-]+")
+                RedactionRule(
+                    pii_type="custom_api_key", detector=r"(?:API_KEY=)?sk-secret-\d+"
+                )
             ],
             execution_policy=HostExecutionPolicy(),
         ),
