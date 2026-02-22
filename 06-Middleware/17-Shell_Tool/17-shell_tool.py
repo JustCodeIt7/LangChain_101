@@ -3,7 +3,7 @@
 # %%
 # ----------------- MASTERING SHELL TOOL MIDDLEWARE - TUTORIAL CODE -----------------
 # This script demonstrates 3 key configurations for ShellToolMiddleware:
-# 1. Basic Host Access
+# 1.7 Basic Host Access
 # 2. Secure/Restricted Environment (Redaction & Env Vars)
 # 3. Custom Maintenance Shell (Zsh & Cleanup)
 
