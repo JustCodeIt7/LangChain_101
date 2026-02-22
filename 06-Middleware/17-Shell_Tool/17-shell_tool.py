@@ -39,7 +39,7 @@ llm = ChatOllama(
 # ---------------- EXAMPLE 1: BASIC HOST SHELL AGENT -----------------
 # Simplest configuration. Grants the agent access to the host system to run commands.
 
-print("--- 1. Running Basic Host Agent ---")
+print("[red] ---------------- 1. Running Basic Host Agent ---------------- [/red]")
 
 basic_agent = create_agent(
     model=llm,
@@ -60,11 +60,23 @@ result_1 = basic_agent.invoke(
     {
         "messages": [
             HumanMessage(
-                "Create a file 'hello.txt' with text 'Hello World', then list files."
+                "Create a file 'hello.txt' with text 'Hello World', append the current date and time, and then list files in current dir."
             )
         ]
     }
 )
+
+# %%
+result_1 = basic_agent.invoke(
+    {
+        "messages": [
+            HumanMessage(
+                "Write an A* Search implementation in Python and save it to a file named 'astar.py'. Then, list the contents of the current directory to confirm the file was created."
+            )
+        ]
+    }
+)
+
 # %%
 # print(result_1)
 print(result_1["messages"][-1].content)
@@ -73,11 +85,10 @@ print(result_1["messages"][-1].content)
 # %%
 # ---------------- EXAMPLE 2: SECURE / RESTRICTED AGENT -----------------
 # Demonstrates how to:
-# - Set environment variables
 # - Run startup commands
 # - Redact sensitive information (PII)
 
-print("\n--- 2. Running Secure Agent ---")
+print("\n [red] ---------------- 2. Running Secure Agent ---------------- [/red]")
 
 # Create a restricted directory for this example
 restricted_dir = "./restricted_data"
@@ -122,7 +133,7 @@ print(result_2["messages"][-1].content)
 # - Provide a custom tool description for the LLM
 # - Run shutdown commands for cleanup
 
-print("\n--- 3. Running Maintenance Agent ---")
+print("\n [red] ---------------- 3. Running Maintenance Agent ---------------- [/red]")
 # This agent is designed for system maintenance tasks. It uses zsh and has specific cleanup commands that run when the session ends.
 maintenance_agent = create_agent(
     model=llm,
@@ -145,11 +156,11 @@ maintenance_agent = create_agent(
 # %%
 # The agent will check the shell version and disk usage, then when the session ends it will clean up temp logs.
 result_3 = maintenance_agent.invoke(
-    {"messages": [HumanMessage("Check shell version and disk usage.")]}
+    {"messages": [HumanMessage("Check shell version and disk usage. at path ./")]}
 )
 
 # %%
-print(result_3)
-# print(result_3["messages"][-1].content)
+# print(result_3)
+print(result_3["messages"][-1].content)
 
 # %%
