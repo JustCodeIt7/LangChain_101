@@ -134,11 +134,22 @@ def record_until_enter() -> np.ndarray:
     return np.concatenate(frames, axis=0).flatten()
 
 
+def normalize_audio(audio: np.ndarray) -> np.ndarray:
+    """Sanitize NaN/Inf and peak-normalize to [-1, 1] to prevent mel-spectrogram overflow."""
+    audio = np.nan_to_num(audio, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32)
+    peak = np.max(np.abs(audio))
+    if peak > 0:
+        audio = (audio / peak * 0.95).astype(np.float32)
+    return audio
+
+
 def transcribe(audio: np.ndarray) -> str:
     """Transcribe a 16 kHz mono float32 array with faster-whisper."""
     if audio.shape[0] < MIC_SAMPLE_RATE // 2:  # shorter than ~0.5s
         return ""
-    segments, _info = stt.transcribe(audio, language="en", vad_filter=True)
+    audio = normalize_audio(audio)
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        segments, _info = stt.transcribe(audio, language="en", vad_filter=True)
     return " ".join(segment.text for segment in segments).strip()
 
 
