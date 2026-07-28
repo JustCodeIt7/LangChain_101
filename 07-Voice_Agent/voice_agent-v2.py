@@ -39,6 +39,8 @@ from langchain.agents import create_agent
 
 load_dotenv()
 
+################################ Configuration ################################
+
 MIC_SAMPLE_RATE = 16_000  # what we record from the microphone
 TTS_SAMPLE_RATE = 24_000  # OpenAI PCM audio output rate
 CHAT_MODEL = "openai:gpt-4o-mini"
@@ -47,18 +49,19 @@ TTS_MODEL = "gpt-4o-mini-tts"
 VOICE = "alloy"
 THREAD_ID = "voice-demo-1"  # keeps memory across turns
 
+# Guide the agent's tone and length so responses sound natural when spoken aloud
 SYSTEM_PROMPT = (
     "You are a friendly voice assistant. You are speaking out loud, so keep "
     "answers to 1-3 short sentences. Never use markdown, lists, or emoji. "
     "Spell out numbers and units naturally. Use your tools when relevant."
 )
 
+# Shared OpenAI client reused for both transcription and speech synthesis
 client = OpenAI()
 
 
-# --------------------------------------------------------------------------- #
-# 1. Tools
-# --------------------------------------------------------------------------- #
+#################################### Tools ####################################
+
 @tool
 def get_weather(city: str) -> str:
     """Get the current weather for a given city."""
@@ -72,14 +75,15 @@ def get_current_time() -> str:
     return datetime.now().strftime("%A, %B %d at %I:%M %p")
 
 
+# Aggregate all tools so they can be injected into the agent in one pass
 TOOLS = [get_weather, get_current_time]
 
 
-# --------------------------------------------------------------------------- #
-# 2. Agent
-# --------------------------------------------------------------------------- #
+#################################### Agent ####################################
+
 def build_agent():
     """Create a tool-calling agent with short-term memory."""
+    # Bundle shared dependencies once; both factory signatures accept them
     shared = {"tools": TOOLS, "checkpointer": InMemorySaver()}
     try:  # LangChain v1 uses `system_prompt`
         return create_agent(CHAT_MODEL, system_prompt=SYSTEM_PROMPT, **shared)
@@ -91,37 +95,39 @@ def ask_agent(agent, text: str) -> str:
     """Send one user turn to the agent and return the spoken reply."""
     result = agent.invoke(
         {"messages": [{"role": "user", "content": text}]},
-        config={"configurable": {"thread_id": THREAD_ID}},
+        config={"configurable": {"thread_id": THREAD_ID}},  # thread ID preserves memory across turns
     )
     return result["messages"][-1].content
 
 
-# --------------------------------------------------------------------------- #
-# 3. Audio in  (record -> WAV bytes -> transcript)
-# --------------------------------------------------------------------------- #
+################################ Audio In ####################################
+
 def record_until_enter() -> np.ndarray:
     """Push-to-talk recording: records until the user presses Enter again."""
     frames: list[np.ndarray] = []
     stop = threading.Event()
 
     def on_audio(indata, _frames, _time, _status):
+        # sounddevice invokes this callback for each captured audio chunk
         frames.append(indata.copy())
 
+    # Run the blocking input() call in a daemon thread so it doesn't freeze recording
     threading.Thread(target=lambda: (input(), stop.set()), daemon=True).start()
     with sd.InputStream(samplerate=MIC_SAMPLE_RATE, channels=1, dtype="int16", callback=on_audio):
         while not stop.is_set():
-            sd.sleep(100)
+            sd.sleep(100)  # yield control to the audio thread
 
     if not frames:
-        return np.zeros((0, 1), dtype=np.int16)
+        return np.zeros((0, 1), dtype=np.int16)  # guard against empty recordings
     return np.concatenate(frames, axis=0)
 
 
 def to_wav_bytes(audio: np.ndarray) -> io.BytesIO:
+    """Wrap raw PCM samples in a WAV container for the OpenAI API."""
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)  # int16
+        wav.setnchannels(1)  # mono microphone input
+        wav.setsampwidth(2)  # int16 -> 2 bytes per sample
         wav.setframerate(MIC_SAMPLE_RATE)
         wav.writeframes(audio.tobytes())
     buffer.seek(0)
@@ -130,18 +136,19 @@ def to_wav_bytes(audio: np.ndarray) -> io.BytesIO:
 
 
 def transcribe(audio: np.ndarray) -> str:
-    if audio.shape[0] < MIC_SAMPLE_RATE // 2:  # shorter than ~0.5s
+    """Convert recorded PCM audio into text via OpenAI's transcription API."""
+    if audio.shape[0] < MIC_SAMPLE_RATE // 2:  # shorter than ~0.5s is likely silence
         return ""
     result = client.audio.transcriptions.create(model=STT_MODEL, file=to_wav_bytes(audio))
     return result.text.strip()
 
 
-# --------------------------------------------------------------------------- #
-# 4. Audio out (streamed TTS playback)
-# --------------------------------------------------------------------------- #
+################################ Audio Out ###################################
+
 def speak(text: str) -> None:
     """Stream TTS audio straight to the speakers for low latency."""
     with sd.RawOutputStream(samplerate=TTS_SAMPLE_RATE, channels=1, dtype="int16") as speaker:
+        # Stream chunks directly so playback begins before synthesis finishes
         with client.audio.speech.with_streaming_response.create(
             model=TTS_MODEL,
             voice=VOICE,
@@ -152,10 +159,10 @@ def speak(text: str) -> None:
                 speaker.write(chunk)
 
 
-# --------------------------------------------------------------------------- #
-# 5. Conversation loop
-# --------------------------------------------------------------------------- #
+############################### Conversation Loop ##############################
+
 def main() -> None:
+    """Run the interactive push-to-talk voice conversation loop."""
     agent = build_agent()
     print("Voice agent ready. Ctrl+C to quit.\n")
     speak("Hi! I'm your voice assistant. What can I do for you?")
@@ -166,10 +173,12 @@ def main() -> None:
         transcript = transcribe(record_until_enter())
 
         if not transcript:
+            # Skip the turn entirely if nothing intelligible was captured
             print("I didn't catch that.\n")
             continue
 
         print(f"You:   {transcript}")
+        # Detect exit keywords by checking the last word of the utterance
         if transcript.lower().rstrip(".!").split()[-1] in {"goodbye", "bye", "quit"}:
             speak("Goodbye!")
             break
