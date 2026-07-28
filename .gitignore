@@ -192,3 +192,5 @@ archive/
 .gitignore
 06-Middleware/16-Human-in-the-Loop/aip.md
 .kilo/
+en_US-lessac-medium.onnx
+en_US-lessac-medium.onnx.json
