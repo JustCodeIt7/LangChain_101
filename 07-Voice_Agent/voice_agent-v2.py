@@ -15,7 +15,6 @@ Setup:
 Run:
     python voice_agent.py
 """
-
 from __future__ import annotations
 
 import io
@@ -37,18 +36,18 @@ from langchain.agents import create_agent
 # except ImportError:  # fall back to the LangGraph prebuilt
 # from langgraph.prebuilt import create_react_agent as create_agent
 
+# Load API key and any other vars defined in the .env file
 load_dotenv()
 
 ################################ Configuration ################################
 
-MIC_SAMPLE_RATE = 16_000  # what we record from the microphone
-TTS_SAMPLE_RATE = 24_000  # OpenAI PCM audio output rate
-CHAT_MODEL = "openai:gpt-4o-mini"
-STT_MODEL = "gpt-4o-mini-transcribe"
-TTS_MODEL = "gpt-4o-mini-tts"
-VOICE = "alloy"
-THREAD_ID = "voice-demo-1"  # keeps memory across turns
-
+MIC_SAMPLE_RATE = 16_000  # 16 kHz matches OpenAI's expected transcription input rate
+TTS_SAMPLE_RATE = 24_000  # OpenAI PCM audio output rate (must match TTS stream)
+CHAT_MODEL = "openai:gpt-4o-mini"  # "openai:" prefix lets LangChain route to the OpenAI provider
+STT_MODEL = "gpt-4o-mini-transcribe"  # speech-to-text model
+TTS_MODEL = "gpt-4o-mini-tts"  # text-to-speech model
+VOICE = "alloy"  # one of OpenAI's built-in TTS voices
+THREAD_ID = "voice-demo-1"  # checkpoint key; same ID resumes the same conversation thread
 # Guide the agent's tone and length so responses sound natural when spoken aloud
 SYSTEM_PROMPT = (
     "You are a friendly voice assistant. You are speaking out loud, so keep "
@@ -62,7 +61,7 @@ client = OpenAI()
 
 #################################### Tools ####################################
 
-@tool
+@tool  # LangChain decorator: wraps the function so the agent can call it and read its docstring
 def get_weather(city: str) -> str:
     """Get the current weather for a given city."""
     # Replace with a real API call (e.g. Open-Meteo) in production.
@@ -84,6 +83,7 @@ TOOLS = [get_weather, get_current_time]
 def build_agent():
     """Create a tool-calling agent with short-term memory."""
     # Bundle shared dependencies once; both factory signatures accept them
+    # InMemorySaver stores checkpoints in RAM so conversation history survives across turns
     shared = {"tools": TOOLS, "checkpointer": InMemorySaver()}
     try:  # LangChain v1 uses `system_prompt`
         return create_agent(CHAT_MODEL, system_prompt=SYSTEM_PROMPT, **shared)
@@ -93,10 +93,12 @@ def build_agent():
 
 def ask_agent(agent, text: str) -> str:
     """Send one user turn to the agent and return the spoken reply."""
+    # Wrap the user's text as a chat message and invoke the agent graph
     result = agent.invoke(
         {"messages": [{"role": "user", "content": text}]},
         config={"configurable": {"thread_id": THREAD_ID}},  # thread ID preserves memory across turns
     )
+    # The last message is the agent's final reply for this turn
     return result["messages"][-1].content
 
 
@@ -139,6 +141,7 @@ def transcribe(audio: np.ndarray) -> str:
     """Convert recorded PCM audio into text via OpenAI's transcription API."""
     if audio.shape[0] < MIC_SAMPLE_RATE // 2:  # shorter than ~0.5s is likely silence
         return ""
+    # Send the WAV buffer to OpenAI's transcription endpoint
     result = client.audio.transcriptions.create(model=STT_MODEL, file=to_wav_bytes(audio))
     return result.text.strip()
 
@@ -147,6 +150,7 @@ def transcribe(audio: np.ndarray) -> str:
 
 def speak(text: str) -> None:
     """Stream TTS audio straight to the speakers for low latency."""
+    # Open a raw PCM stream to the speakers at the TTS sample rate
     with sd.RawOutputStream(samplerate=TTS_SAMPLE_RATE, channels=1, dtype="int16") as speaker:
         # Stream chunks directly so playback begins before synthesis finishes
         with client.audio.speech.with_streaming_response.create(
@@ -165,11 +169,14 @@ def main() -> None:
     """Run the interactive push-to-talk voice conversation loop."""
     agent = build_agent()
     print("Voice agent ready. Ctrl+C to quit.\n")
+    # Greet the user out loud so they know the agent is live
     speak("Hi! I'm your voice assistant. What can I do for you?")
 
+    # Main turn loop: each iteration is one push-to-talk exchange
     while True:
         input("Press Enter to start talking... ")
         print("Listening... (press Enter when you're done)")
+        # Record audio, then convert speech to text in one pipeline step
         transcript = transcribe(record_until_enter())
 
         if not transcript:
@@ -182,12 +189,13 @@ def main() -> None:
         if transcript.lower().rstrip(".!").split()[-1] in {"goodbye", "bye", "quit"}:
             speak("Goodbye!")
             break
-
+        # Send the transcript to the agent and get a spoken-friendly reply
         reply = ask_agent(agent, transcript)
         print(f"Agent: {reply}\n")
+        # Speak the reply aloud to complete the voice turn
         speak(reply)
 
-
+# Entry point: run the conversation loop, exit gracefully on Ctrl+C
 if __name__ == "__main__":
     try:
         main()
