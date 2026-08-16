@@ -22,12 +22,7 @@ from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from rich import print
 from langchain.agents import create_agent
-# try:  # LangChain v1
 
-# except ImportError:  # fall back to the LangGraph prebuilt
-# from langgraph.prebuilt import create_react_agent as create_agent
-
-# Load API key and any other vars defined in the .env file
 load_dotenv()
 
 ################################ Configuration ################################
@@ -51,8 +46,6 @@ client = OpenAI()
 
 
 #################################### Tools ####################################
-
-
 @tool  # LangChain decorator: wraps the function so the agent can call it and read its docstring
 def get_weather(city: str) -> str:
     """Get the current weather for a given city."""
@@ -72,8 +65,6 @@ TOOLS = [get_weather, get_current_time]
 
 
 #################################### Agent ####################################
-
-
 def build_agent():
     """Create a tool-calling agent with short-term memory."""
     # Bundle shared dependencies once; both factory signatures accept them
