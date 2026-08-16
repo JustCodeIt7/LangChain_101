@@ -14,15 +14,17 @@ from datetime import datetime
 import numpy as np
 import sounddevice as sd
 from dotenv import load_dotenv
-from openai import OpenAI
 from langchain.agents import create_agent
-from langgraph.checkpoint.memory import InMemorySaver
 from langchain_core.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+from openai import OpenAI
 from rich import print
 
-
 load_dotenv()
+# print langchain version for debugging
+import langchain
 
+print(langchain.__version__)
 ################################ Configuration ################################
 MIC_SAMPLE_RATE = 16_000  # 16 kHz matches OpenAI's expected transcription input rate
 TTS_SAMPLE_RATE = 24_000  # OpenAI PCM audio output rate (must match TTS stream)
@@ -133,7 +135,7 @@ def transcribe(audio: np.ndarray) -> str:
 def speak(text: str) -> None:
     """Synthesize the text and stream it straight to the speakers for low latency."""
     # Open a raw PCM stream to the speakers at the TTS sample rate
-    with sd.RawOutputStream(samplerate=TTS_SAMPLE_RATE, channels=1, dtype="int16") as speaker:
+    with sd.RawOutputStream(samplerate=TTS_SAMPLE_RATE, channels=1, dtype="int16") as speaker:  # noqa: SIM117
         # Stream chunks directly so playback begins before synthesis finishes
         with client.audio.speech.with_streaming_response.create(
             model=TTS_MODEL,
