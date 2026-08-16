@@ -8,9 +8,8 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_ollama import ChatOllama
 from rich import print as pp
 
-# Voice libraries (install with: uv pip install speechrecognition pyttsx3 pyaudio)
+# Voice library (install with: uv pip install speechrecognition pyaudio)
 import speech_recognition as sr
-import pyttsx3
 
 # %%
 # Load environment variables
@@ -18,10 +17,6 @@ load_dotenv()
 
 # Initialize the LLM
 llm = ChatOllama(model="llama3.2", temperature=0.7)
-
-# Initialize text-to-speech engine (offline, works without internet)
-tts_engine = pyttsx3.init()
-tts_engine.setProperty("rate", 180)  # Words per minute
 
 # %%
 # ###############################################################
@@ -91,11 +86,9 @@ def process_query(query):
 # ###############################################################
 
 
-def speak(text):
-    """Convert text to speech and play it aloud."""
-    pp(f"[bold green]Agent:[/] {text}")
-    tts_engine.say(text)
-    tts_engine.runAndWait()
+def display_response(text):
+    """Display the agent's response in the terminal."""
+    pp(f"\n[bold green]Agent:[/] {text}\n")
 
 
 # %%
@@ -119,14 +112,14 @@ def run_voice_agent():
 
             # Check for exit commands
             if user_input.lower() in ("quit", "exit", "stop"):
-                speak("Goodbye!")
+                display_response("Goodbye!")
                 break
 
             # Step 2: Process through LangChain agent
             response = process_query(user_input)
 
-            # Step 3: Speak the response aloud
-            speak(response)
+            # Step 3: Display the response in terminal
+            display_response(response)
 
         except KeyboardInterrupt:
             pp("\n[yellow]Voice agent stopped by user.[/]")
@@ -142,9 +135,8 @@ if __name__ == "__main__":
 # %%
 # ###############################################################
 # NOTES FOR TUTORIAL VIDEO:
-# - Install dependencies: uv pip install speechrecognition pyttsx3 pyaudio
+# - Install dependencies: uv pip install speechrecognition pyaudio
 # - On macOS, you may need: brew install portaudio && uv pip install pyaudio
 # - For better STT quality, use OpenAI Whisper API instead of Google Web Speech
 # - The agent uses ChatOllama locally (no cloud LLM costs)
-# - TTS is fully offline using pyttsx3
 # %%

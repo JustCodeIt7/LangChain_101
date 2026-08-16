@@ -1,20 +1,11 @@
+"""Voice Agent: a push-to-talk assistant that listens, thinks, and speaks.
+
+Demonstrates:
+- microphone capture with sounddevice and push-to-talk control
+- OpenAI speech-to-text and streaming text-to-speech
+- a LangChain tool-calling agent with short-term conversational memory
 """
-07 - Voice Agent
-================
-A minimal voice agent built with LangChain + LangGraph.
 
-Architecture ("the sandwich"):
-    microphone -> STT (gpt-4o-mini-transcribe)
-                -> LangChain agent (gpt-4o-mini + tools + memory)
-                -> TTS (gpt-4o-mini-tts) -> speakers
-
-Setup:
-    pip install langchain langchain-openai langgraph openai sounddevice numpy python-dotenv
-    echo "OPENAI_API_KEY=sk-..." > .env
-
-Run:
-    python voice_agent.py
-"""
 from __future__ import annotations
 
 import io
@@ -61,6 +52,7 @@ client = OpenAI()
 
 #################################### Tools ####################################
 
+
 @tool  # LangChain decorator: wraps the function so the agent can call it and read its docstring
 def get_weather(city: str) -> str:
     """Get the current weather for a given city."""
@@ -71,6 +63,7 @@ def get_weather(city: str) -> str:
 @tool
 def get_current_time() -> str:
     """Get the current local date and time."""
+    # Format as a spoken-friendly string rather than an ISO timestamp
     return datetime.now().strftime("%A, %B %d at %I:%M %p")
 
 
@@ -80,11 +73,13 @@ TOOLS = [get_weather, get_current_time]
 
 #################################### Agent ####################################
 
+
 def build_agent():
     """Create a tool-calling agent with short-term memory."""
     # Bundle shared dependencies once; both factory signatures accept them
     # InMemorySaver stores checkpoints in RAM so conversation history survives across turns
     shared = {"tools": TOOLS, "checkpointer": InMemorySaver()}
+    # Support both agent factories, since the prompt keyword name differs between them
     try:  # LangChain v1 uses `system_prompt`
         return create_agent(CHAT_MODEL, system_prompt=SYSTEM_PROMPT, **shared)
     except TypeError:  # langgraph.prebuilt uses `prompt`
@@ -102,37 +97,40 @@ def ask_agent(agent, text: str) -> str:
     return result["messages"][-1].content
 
 
-################################ Audio In ####################################
+################################## Audio In ###################################
+
 
 def record_until_enter() -> np.ndarray:
-    """Push-to-talk recording: records until the user presses Enter again."""
+    """Capture microphone audio until the user presses Enter, returning PCM samples."""
     frames: list[np.ndarray] = []
-    stop = threading.Event()
+    stop = threading.Event()  # signals the capture loop to shut down
 
     def on_audio(indata, _frames, _time, _status):
         # sounddevice invokes this callback for each captured audio chunk
-        frames.append(indata.copy())
+        frames.append(indata.copy())  # copy because the buffer is reused by the driver
 
     # Run the blocking input() call in a daemon thread so it doesn't freeze recording
     threading.Thread(target=lambda: (input(), stop.set()), daemon=True).start()
+    # Keep the input stream open while the callback accumulates audio chunks
     with sd.InputStream(samplerate=MIC_SAMPLE_RATE, channels=1, dtype="int16", callback=on_audio):
         while not stop.is_set():
             sd.sleep(100)  # yield control to the audio thread
 
     if not frames:
         return np.zeros((0, 1), dtype=np.int16)  # guard against empty recordings
-    return np.concatenate(frames, axis=0)
+    return np.concatenate(frames, axis=0)  # stitch chunks into one continuous signal
 
 
 def to_wav_bytes(audio: np.ndarray) -> io.BytesIO:
-    """Wrap raw PCM samples in a WAV container for the OpenAI API."""
+    """Wrap raw PCM samples in an in-memory WAV container for the OpenAI API."""
     buffer = io.BytesIO()
+    # Write WAV headers plus samples so the API can decode the audio
     with wave.open(buffer, "wb") as wav:
         wav.setnchannels(1)  # mono microphone input
         wav.setsampwidth(2)  # int16 -> 2 bytes per sample
         wav.setframerate(MIC_SAMPLE_RATE)
         wav.writeframes(audio.tobytes())
-    buffer.seek(0)
+    buffer.seek(0)  # rewind so the SDK reads from the start
     buffer.name = "speech.wav"  # the SDK infers the format from the filename
     return buffer
 
@@ -146,10 +144,11 @@ def transcribe(audio: np.ndarray) -> str:
     return result.text.strip()
 
 
-################################ Audio Out ###################################
+################################## Audio Out ##################################
+
 
 def speak(text: str) -> None:
-    """Stream TTS audio straight to the speakers for low latency."""
+    """Synthesize the text and stream it straight to the speakers for low latency."""
     # Open a raw PCM stream to the speakers at the TTS sample rate
     with sd.RawOutputStream(samplerate=TTS_SAMPLE_RATE, channels=1, dtype="int16") as speaker:
         # Stream chunks directly so playback begins before synthesis finishes
@@ -159,11 +158,13 @@ def speak(text: str) -> None:
             input=text,
             response_format="pcm",  # raw 24kHz 16-bit mono
         ) as response:
+            # Push each chunk to the speaker as soon as it arrives
             for chunk in response.iter_bytes(chunk_size=2048):
                 speaker.write(chunk)
 
 
-############################### Conversation Loop ##############################
+############################## Conversation Loop ##############################
+
 
 def main() -> None:
     """Run the interactive push-to-talk voice conversation loop."""
@@ -194,6 +195,7 @@ def main() -> None:
         print(f"Agent: {reply}\n")
         # Speak the reply aloud to complete the voice turn
         speak(reply)
+
 
 # Entry point: run the conversation loop, exit gracefully on Ctrl+C
 if __name__ == "__main__":
