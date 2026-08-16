@@ -22,7 +22,6 @@ from rich import print
 
 load_dotenv()
 
-
 ################################ Configuration ################################
 MIC_SAMPLE_RATE = 16_000  # 16 kHz matches OpenAI's expected transcription input rate
 TTS_SAMPLE_RATE = 24_000  # OpenAI PCM audio output rate (must match TTS stream)
@@ -68,7 +67,7 @@ def build_agent():
         model=CHAT_MODEL,
         tools=TOOLS,
         system_prompt=SYSTEM_PROMPT,
-        # InMemorySaver stores checkpoints in RAM so conversation history survives across turns
+        # InMemorySaver stores checkpoints in RAM so conversation history
         checkpointer=InMemorySaver(),
     )
 
