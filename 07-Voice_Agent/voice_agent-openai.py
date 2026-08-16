@@ -17,11 +17,11 @@ import numpy as np
 import sounddevice as sd
 from dotenv import load_dotenv
 from openai import OpenAI
-
-from langchain_core.tools import tool
-from langgraph.checkpoint.memory import InMemorySaver
-from rich import print
 from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.tools import tool
+from rich import print
+
 
 load_dotenv()
 
@@ -67,6 +67,7 @@ TOOLS = [get_weather, get_current_time]
 #################################### Agent ####################################
 def build_agent():
     """Create a tool-calling agent with short-term memory."""
+
     # Bundle shared dependencies once; both factory signatures accept them
     # InMemorySaver stores checkpoints in RAM so conversation history survives across turns
     shared = {"tools": TOOLS, "checkpointer": InMemorySaver()}
