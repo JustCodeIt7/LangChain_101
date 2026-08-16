@@ -6,8 +6,6 @@ Demonstrates:
 - a LangChain tool-calling agent with short-term conversational memory
 """
 
-from __future__ import annotations
-
 import io
 import threading
 import wave
@@ -26,7 +24,6 @@ from rich import print
 load_dotenv()
 
 ################################ Configuration ################################
-
 MIC_SAMPLE_RATE = 16_000  # 16 kHz matches OpenAI's expected transcription input rate
 TTS_SAMPLE_RATE = 24_000  # OpenAI PCM audio output rate (must match TTS stream)
 CHAT_MODEL = "openai:gpt-4o-mini"  # "openai:" prefix lets LangChain route to the OpenAI provider
@@ -67,8 +64,6 @@ TOOLS = [get_weather, get_current_time]
 #################################### Agent ####################################
 def build_agent():
     """Create a tool-calling agent with short-term memory."""
-
-    # Bundle shared dependencies once; both factory signatures accept them
     # InMemorySaver stores checkpoints in RAM so conversation history survives across turns
     shared = {"tools": TOOLS, "checkpointer": InMemorySaver()}
     # Support both agent factories, since the prompt keyword name differs between them
@@ -90,8 +85,6 @@ def ask_agent(agent, text: str) -> str:
 
 
 ################################## Audio In ###################################
-
-
 def record_until_enter() -> np.ndarray:
     """Capture microphone audio until the user presses Enter, returning PCM samples."""
     frames: list[np.ndarray] = []
@@ -137,8 +130,6 @@ def transcribe(audio: np.ndarray) -> str:
 
 
 ################################## Audio Out ##################################
-
-
 def speak(text: str) -> None:
     """Synthesize the text and stream it straight to the speakers for low latency."""
     # Open a raw PCM stream to the speakers at the TTS sample rate
@@ -156,8 +147,6 @@ def speak(text: str) -> None:
 
 
 ############################## Conversation Loop ##############################
-
-
 def main() -> None:
     """Run the interactive push-to-talk voice conversation loop."""
     agent = build_agent()
@@ -189,7 +178,6 @@ def main() -> None:
         speak(reply)
 
 
-# Entry point: run the conversation loop, exit gracefully on Ctrl+C
 if __name__ == "__main__":
     try:
         main()
