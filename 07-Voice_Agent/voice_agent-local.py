@@ -25,7 +25,6 @@ import sounddevice as sd
 from faster_whisper import WhisperModel
 from langchain.agents import create_agent
 from langchain_core.tools import tool
-from langchain_ollama import ChatOllama
 from langgraph.checkpoint.memory import InMemorySaver
 from piper import PiperVoice
 from rich import print
@@ -48,7 +47,6 @@ SYSTEM_PROMPT = (
 )
 
 ################################ Model Loading ################################
-
 # Load both models once at import time so each turn stays fast.
 print(f"Loading Whisper ({WHISPER_SIZE})...")
 stt = WhisperModel(WHISPER_SIZE, device=WHISPER_DEVICE, compute_type=WHISPER_COMPUTE)
@@ -56,12 +54,7 @@ print(f"Loading Piper voice ({PIPER_VOICE})...")
 tts = PiperVoice.load(PIPER_VOICE)
 
 
-# --------------------------------------------------------------------------- #
-# 1. Tools (all offline)
-# --------------------------------------------------------------------------- #
 ################################ Agent Tools ################################
-
-
 @tool
 def get_current_time() -> str:
     """Get the current local date and time."""
@@ -90,7 +83,7 @@ def remember_note(note: str) -> str:
     print(f"Remembering note: {note}")
     # Append in text mode so notes accumulate across sessions.
     with open("notes.txt", "a", encoding="utf-8") as handle:
-        handle.write(f"{datetime.now().astimezone():%Y-%m-%d %H:%M} - {note}\n")  # Timestamp each entry
+        handle.write(f"{datetime.now().astimezone():%Y-%m-%d %H:%M} - {note}\n")
     return f"Saved: {note}"
 
 
@@ -128,6 +121,7 @@ def record_until_enter() -> np.ndarray:
     threading.Thread(target=lambda: (input(), stop.set()), daemon=True).start()
     # Stream mic audio at Whisper's expected rate/format until Enter is pressed.
     with sd.InputStream(samplerate=MIC_SAMPLE_RATE, channels=1, dtype="float32", callback=on_audio):
+        # Keep the input stream open and continue collecting audio until Enter is pressed.
         while not stop.is_set():
             sd.sleep(100)  # Yield to the audio thread instead of busy-waiting
 
@@ -139,6 +133,7 @@ def record_until_enter() -> np.ndarray:
 
 def normalize_audio(audio: np.ndarray) -> np.ndarray:
     """Sanitize NaN/Inf and peak-normalize to [-1, 1] to prevent mel-spectrogram overflow."""
+    # Replace NaN and Inf values with finite numbers and ensure float32 dtype.
     audio = np.nan_to_num(audio, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32)
     peak = np.max(np.abs(audio))
     # Scale only when there is signal, avoiding a divide-by-zero on silence.
@@ -153,9 +148,11 @@ def transcribe(audio: np.ndarray) -> str:
     if audio.shape[0] < MIC_SAMPLE_RATE // 2:  # shorter than ~0.5s
         return ""
     audio = normalize_audio(audio)
-    # Silence numpy warnings raised inside Whisper's log-mel computation.
+
+    # Suppress warnings from log-mel computation, which can occur on very quiet audio.
     with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
-        segments, _info = stt.transcribe(audio, language="en", vad_filter=True)  # vad_filter drops silence
+        # Perform the actual transcription using the faster-whisper model.
+        segments, _info = stt.transcribe(audio, language="en", vad_filter=True)
     return " ".join(segment.text for segment in segments).strip()  # Segments are a lazy generator
 
 
@@ -163,8 +160,10 @@ def transcribe(audio: np.ndarray) -> str:
 def speak(text: str) -> None:
     """Synthesize with Piper and stream each chunk straight to the speakers."""
     # Open a raw int16 stream matching the voice's native rate for zero conversion.
+    # This ensures that the audio is played back at the correct sample rate and format.
     with sd.RawOutputStream(samplerate=tts.config.sample_rate, channels=1, dtype="int16") as speaker:
         # Write chunks as they are generated so playback starts before synthesis finishes.
+        # Stream each synthesized chunk to the speaker immediately.
         for chunk in tts.synthesize(text):
             speaker.write(chunk.audio_int16_bytes)
 
