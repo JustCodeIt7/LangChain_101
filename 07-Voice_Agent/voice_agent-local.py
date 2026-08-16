@@ -1,5 +1,5 @@
 """
-07 - Voice Agent (100% local, no API keys)
+Voice Agent (100% local, no API keys)
 =========================================
 Same "sandwich" architecture as voice_agent.py, but nothing leaves your machine.
 
@@ -9,17 +9,12 @@ Same "sandwich" architecture as voice_agent.py, but nothing leaves your machine.
 
 One-time setup:
     1. Install Ollama (https://ollama.com), then pull a tool-calling model:
-           ollama pull qwen3:8b
+           ollama pull qwen3.5:4b
     2. pip install langchain langchain-ollama langgraph faster-whisper \
                    piper-tts sounddevice numpy
     3. Download a Piper voice into this folder:
            python -m piper.download_voices en_US-lessac-medium
-
-Run:
-    python voice_agent_local.py
 """
-
-from __future__ import annotations
 
 import re
 import threading
@@ -28,20 +23,14 @@ from datetime import datetime
 import numpy as np
 import sounddevice as sd
 from faster_whisper import WhisperModel
-from piper import PiperVoice
-
+from langchain.agents import create_agent
 from langchain_core.tools import tool
 from langchain_ollama import ChatOllama
 from langgraph.checkpoint.memory import InMemorySaver
-from langchain.agents import create_agent
+from piper import PiperVoice
 from rich import print
-# try:  # LangChain v1
-
-# except ImportError:  # fall back to the LangGraph prebuilt
-#     from langgraph.prebuilt import create_react_agent as create_agent
 
 ################################ Configuration ################################
-
 MIC_SAMPLE_RATE = 16_000  # what Whisper expects
 WHISPER_SIZE = "base.en"  # tiny.en / base.en / small.en / medium.en
 WHISPER_DEVICE = "cpu"  # "cuda" if you have an NVIDIA GPU
@@ -76,49 +65,44 @@ tts = PiperVoice.load(PIPER_VOICE)
 @tool
 def get_current_time() -> str:
     """Get the current local date and time."""
+    print("Fetching current time...")
     # Return a human-readable string since the answer will be spoken aloud.
-    return datetime.now().strftime("%A, %B %d at %I:%M %p")
+    return datetime.now().astimezone().strftime("%A, %B %d at %I:%M %p")
 
 
 @tool
 def calculate(expression: str) -> str:
     """Evaluate a simple arithmetic expression, e.g. '47 * 83'."""
+    print(f"Calculating expression: {expression}")
     # Whitelist characters first so eval() can never see names or attributes.
     if not re.fullmatch(r"[\d\s+\-*/().]+", expression):
         return "I can only do basic arithmetic."
     # Guard against malformed expressions (unbalanced parens, divide by zero...).
     try:
         return str(eval(expression, {"__builtins__": {}}, {}))  # Strip builtins for safety
-    except Exception:
+    except (SyntaxError, ZeroDivisionError, TypeError, OverflowError):
         return "That expression didn't parse."
 
 
 @tool
 def remember_note(note: str) -> str:
     """Save a short note to a local notes.txt file."""
+    print(f"Remembering note: {note}")
     # Append in text mode so notes accumulate across sessions.
     with open("notes.txt", "a", encoding="utf-8") as handle:
-        handle.write(f"{datetime.now():%Y-%m-%d %H:%M} - {note}\n")  # Timestamp each entry
+        handle.write(f"{datetime.now().astimezone():%Y-%m-%d %H:%M} - {note}\n")  # Timestamp each entry
     return f"Saved: {note}"
 
 
 TOOLS = [get_current_time, calculate, remember_note]
 
 
-# --------------------------------------------------------------------------- #
-# 2. Agent (local LLM via Ollama)
-# --------------------------------------------------------------------------- #
 ################################ Agent Construction ################################
-
-
 def build_agent():
     """Create a tool-calling agent with short-term memory."""
     shared = {"tools": TOOLS, "checkpointer": InMemorySaver()}  # Checkpointer stores turn history
     # Support both APIs: the prompt keyword differs between versions.
-    try:  # LangChain v1 uses `system_prompt`
-        return create_agent(CHAT_MODEL, system_prompt=SYSTEM_PROMPT, **shared)
-    except TypeError:  # langgraph.prebuilt uses `prompt`
-        return create_agent(CHAT_MODEL, prompt=SYSTEM_PROMPT, **shared)
+    return create_agent(CHAT_MODEL, system_prompt=SYSTEM_PROMPT, **shared)
 
 
 def ask_agent(agent, text: str) -> str:
@@ -130,12 +114,7 @@ def ask_agent(agent, text: str) -> str:
     return result["messages"][-1].content  # Last message holds the final assistant answer
 
 
-# --------------------------------------------------------------------------- #
-# 3. Audio in (record -> float32 array -> transcript)
-# --------------------------------------------------------------------------- #
 ################################ Speech Input ################################
-
-
 def record_until_enter() -> np.ndarray:
     """Push-to-talk recording: records until the user presses Enter again."""
     frames: list[np.ndarray] = []
@@ -180,12 +159,7 @@ def transcribe(audio: np.ndarray) -> str:
     return " ".join(segment.text for segment in segments).strip()  # Segments are a lazy generator
 
 
-# --------------------------------------------------------------------------- #
-# 4. Audio out (streamed Piper playback)
-# --------------------------------------------------------------------------- #
 ################################ Speech Output ################################
-
-
 def speak(text: str) -> None:
     """Synthesize with Piper and stream each chunk straight to the speakers."""
     # Open a raw int16 stream matching the voice's native rate for zero conversion.
@@ -195,12 +169,7 @@ def speak(text: str) -> None:
             speaker.write(chunk.audio_int16_bytes)
 
 
-# --------------------------------------------------------------------------- #
-# 5. Conversation loop
-# --------------------------------------------------------------------------- #
 ################################ Conversation Loop ################################
-
-
 def main() -> None:
     """Run the record -> transcribe -> reason -> speak loop until the user exits."""
     agent = build_agent()
@@ -229,7 +198,6 @@ def main() -> None:
         speak(reply)
 
 
-# Only run the loop when executed directly, and exit cleanly on Ctrl+C.
 if __name__ == "__main__":
     try:
         main()
