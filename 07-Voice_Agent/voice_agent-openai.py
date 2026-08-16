@@ -15,16 +15,14 @@ import numpy as np
 import sounddevice as sd
 from dotenv import load_dotenv
 from langchain.agents import create_agent
-from langchain_core.tools import tool
+from langchain.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from openai import OpenAI
 from rich import print
 
 load_dotenv()
-# print langchain version for debugging
-import langchain
 
-print(langchain.__version__)
+
 ################################ Configuration ################################
 MIC_SAMPLE_RATE = 16_000  # 16 kHz matches OpenAI's expected transcription input rate
 TTS_SAMPLE_RATE = 24_000  # OpenAI PCM audio output rate (must match TTS stream)
@@ -66,13 +64,13 @@ TOOLS = [get_weather, get_current_time]
 #################################### Agent ####################################
 def build_agent():
     """Create a tool-calling agent with short-term memory."""
-    # InMemorySaver stores checkpoints in RAM so conversation history survives across turns
-    shared = {"tools": TOOLS, "checkpointer": InMemorySaver()}
-    # Support both agent factories, since the prompt keyword name differs between them
-    try:  # LangChain v1 uses `system_prompt`
-        return create_agent(CHAT_MODEL, system_prompt=SYSTEM_PROMPT, **shared)
-    except TypeError:  # langgraph.prebuilt uses `prompt`
-        return create_agent(CHAT_MODEL, prompt=SYSTEM_PROMPT, **shared)
+    return create_agent(
+        model=CHAT_MODEL,
+        tools=TOOLS,
+        system_prompt=SYSTEM_PROMPT,
+        # InMemorySaver stores checkpoints in RAM so conversation history survives across turns
+        checkpointer=InMemorySaver(),
+    )
 
 
 def ask_agent(agent, text: str) -> str:
